@@ -1,0 +1,185 @@
+<div id="container"></div>
+<link rel="icon" type="image/png" href="./favicon.png">
+<script type="importmap">
+    {
+        "imports": {
+            "three": "./libs/three.module.js",
+            "orbit" : "./libs/OrbitControls.js",
+            "model" : "./libs/FBXLoader.js",
+            "tween" : "./libs/tween.module.js",
+            "comp" : "./libs/EffectComposer.js",
+            "pass" : "./libs/RenderPass.js",
+            "glow" : "./libs/UnrealBloomPass.js"
+        }
+    }
+</script>
+<style>
+    body {
+        color: #000;
+        margin : 0px;
+        left : "0px";
+        display: block;
+    }
+    a {
+        color: #080;
+    }
+</style>
+<script type="module">
+    // Szene, Kamera und Renderer initialisieren
+    
+    import * as THREE from 'three';
+    import * as TWEEN from 'tween';
+    import { OrbitControls } from 'orbit';
+    import { FBXLoader } from 'model';
+    import { EffectComposer } from 'comp';
+    import { RenderPass } from 'pass';
+    import { UnrealBloomPass } from 'glow';
+
+    const loader = new THREE.TextureLoader();
+
+    let controls;
+    let object; 
+    let clouds = "";
+
+    const container = document.getElementById('container');
+   
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    
+    console.log(camera);
+    const renderer = new THREE.WebGLRenderer( { antialias: true } );
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    container.appendChild(renderer.domElement);
+
+    // OrbitControls hinzufügen
+    controls = new OrbitControls( camera, renderer.domElement );
+    camera.position.z = 550;
+    controls.update();
+    
+    // Sterne generieren
+    function createStarField() {
+        const starGeometry = new THREE.BufferGeometry();
+        const sprite = new THREE.TextureLoader().load( '/img/dot.png' );
+	    const starMaterial = new THREE.PointsMaterial({
+        size: 5,
+        sizeAttenuation: true,
+        map: sprite,
+        alphaTest: 0.0,
+        transparent: true,
+        vertexColors: true // Enable per-point color
+        });    
+        const starVertices = [];
+        const starColors = [];
+
+        for (let i = 0; i < 10000; i++) {
+            const x = (Math.random() - 0.5) * 1000;
+            const y = (Math.random() - 0.5) * 1000;
+            const z = (Math.random() - 0.5) * 1000;
+            starVertices.push(x, y, z);
+            
+            const t = Math.random(); // interpolation factor
+            const r = 1 - 0.3 * t;
+            const g = 1 - 0.9 * t; // from 1 to 0.3
+            const b = 1 - 1 * t;   // from 1 to 0
+            starColors.push(r, g, b);
+        }
+        
+        starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+        starGeometry.setAttribute('color', new THREE.Float32BufferAttribute(starColors, 3));
+
+        const stars = new THREE.Points(starGeometry, starMaterial);
+       
+        scene.add(stars);
+
+    }
+
+    createStarField();
+
+    const texture1 = loader.load( '../img/01-3.jpg' );
+          texture1.colorSpace = THREE.SRGBColorSpace;
+    const material1 = new THREE.MeshBasicMaterial( { color: 0xffffff, map: texture1 } );
+    
+    const texture2 = loader.load( '../img/cloudmap.png' );
+          texture2.colorSpace = THREE.SRGBColorSpace;
+    const cloudMat = new THREE.MeshPhongMaterial({
+    map: texture2,
+    transparent: true,
+    opacity: 0.3,
+    emissive: new THREE.Color(0x7777ff),
+    emissiveIntensity: 2.4,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+    });
+    
+    const directionalLight = new THREE.DirectionalLight( 0xffffff, 12.5 );
+    scene.add( directionalLight );
+
+    const fbxLoader = new FBXLoader()
+    fbxLoader.load(
+    'mdl/ball.fbx',
+    (object) => {
+         object.traverse(function (child) {
+            //console.log(child);
+            if(child.children){
+                for ( let i in child.children ){
+                let element = child.children[i];
+                if(element.type === "Mesh"){
+                        element.material = material1;
+                }
+                if(element.type === "PointLight"){
+                        element.intensity = 100;
+                }
+                }
+             }
+         }) 
+        object.scale.set(.01, .01, .01)
+        
+        let cloudgeo = new THREE.SphereGeometry(1.02, 100, 100); // radius 50
+        clouds = new THREE.Mesh(cloudgeo, cloudMat);
+        
+        scene.add(object)
+        scene.add(clouds)
+    },
+    (xhr) => {
+        console.log((xhr.loaded / xhr.total) * 100 + '% loaded')
+    },
+    (error) => {
+        console.log(error)
+    }
+    )
+
+    const renderScene = new RenderPass(scene, camera);
+
+    const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        1.5,    // strength
+        0.6,    // radius
+        0.0    // threshold
+    );
+    renderer.toneMapping = THREE.ReinhardToneMapping;
+    renderer.toneMappingExposure = 1.5;
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(renderScene);
+    composer.addPass(bloomPass);
+
+    new TWEEN.Tween(camera.position)
+      .to({ z: 3 }, 10000)
+      .easing(TWEEN.Easing.Quadratic.InOut).delay(1000)
+      .start();
+    
+  //
+
+    // Animation
+    function animate() {
+        requestAnimationFrame(animate);
+        scene.rotation.y += 0.0001;
+        if (clouds) {
+           clouds.rotation.y -= 0.0002;
+        }
+        controls.update();
+        TWEEN.update(); //
+        composer.render();
+    }
+    animate();
+</script>
