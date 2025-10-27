@@ -9,6 +9,8 @@
             "tween" : "./libs/tween.module.js",
             "comp" : "./libs/EffectComposer.js",
             "pass" : "./libs/RenderPass.js",
+            "font" : "./libs/FontLoader.js",
+            "text" : "./libs/TextGeometry.js",
             "glow" : "./libs/UnrealBloomPass.js"
         }
     }
@@ -34,6 +36,8 @@
     import { EffectComposer } from 'comp';
     import { RenderPass } from 'pass';
     import { UnrealBloomPass } from 'glow';
+    import { FontLoader } from 'font';
+    import { TextGeometry } from 'text';
 
     const loader = new THREE.TextureLoader();
 
@@ -56,6 +60,12 @@
     camera.position.z = 550;
     controls.update();
     
+    // === TEXT-ANIMATION ===
+    const displayText = "Welcome to Earth"; // <- Deine Textvariable (kann dynamisch geändert werden)
+    const textGroup = new THREE.Group();
+    scene.add(textGroup);
+
+
     // Sterne generieren
     function createStarField() {
         const starGeometry = new THREE.BufferGeometry();
@@ -92,6 +102,60 @@
         scene.add(stars);
 
     }
+
+    function createAnimatedText(text) {
+    const loader = new FontLoader();
+    loader.load('https://threejs.org/examples/fonts/helvetiker_bold.typeface.json', (font) => {
+        const letters = text.split('');
+        const letterSpacing = 1;
+        let xOffset = -((letters.length - 1) * letterSpacing) / 2;
+
+        letters.forEach((letter, i) => {
+        const geometry = new TextGeometry(letter, {
+            font: font,
+            size: 10,
+            height: 3,
+            bevelEnabled: true,
+            bevelThickness: 0.0001,
+            bevelSize: 0.001,
+            bevelSegments: 10,
+        });
+
+        geometry.center();
+
+        const material = new THREE.MeshPhongMaterial({
+            color: 0xffffff,
+            emissive: 0x884400,
+            shininess: 10,
+            specular: 0xaaaaaa
+        });
+
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.x = xOffset + i * letterSpacing;
+        mesh.position.y = 0;
+        mesh.position.z = 1;
+        mesh.scale.set(0.0001, 0.0001, 0.0001); // Start winzig klein
+        textGroup.add(mesh);
+
+        // Leichte Biegung (wie "BENDY")
+        const bend = 0.25;
+        mesh.position.z += Math.sin(mesh.position.x * bend) * 2;
+
+        // Tween-Animation – Buchstabe kommt zeitverzögert
+        new TWEEN.Tween(mesh.scale)
+            .to({ x: .1, y: .1, z: .01 }, 1000)
+            .easing(TWEEN.Easing.Elastic.Out)
+            .delay(300 * i + 2000) // Zeitversetzt (nach Kamera-Tween)
+            .start();
+
+        new TWEEN.Tween(mesh.rotation)
+            .to({ y: Math.PI * 2 }, 1500)
+            .easing(TWEEN.Easing.Quadratic.Out)
+            .delay(300 * i + 2000)
+            .start();
+        });
+    });
+    } 
 
     createStarField();
 
@@ -152,7 +216,7 @@
 
     const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(window.innerWidth, window.innerHeight),
-        1.5,    // strength
+        0.5,    // strength
         0.6,    // radius
         0.0    // threshold
     );
@@ -164,11 +228,21 @@
     composer.addPass(bloomPass);
 
     new TWEEN.Tween(camera.position)
-      .to({ z: 3 }, 10000)
+      .to({ z: 10 }, 10000)
       .easing(TWEEN.Easing.Quadratic.InOut).delay(1000)
       .start();
     
-  //
+    setTimeout(() => {
+        createAnimatedText(displayText);
+    }, 10000); //   
+
+    setTimeout(() => {
+    new TWEEN.Tween(textGroup.scale)
+        .to({ x: 0.001, y: 0.001, z: 0.001 }, 2000)
+        .easing(TWEEN.Easing.Quadratic.In)
+        .start();
+    }, 22000); // 12 Sekunden nach Start
+
 
     // Animation
     function animate() {
@@ -177,7 +251,7 @@
         if (clouds) {
            clouds.rotation.y -= 0.0002;
         }
-        controls.update();
+        // controls.update();
         TWEEN.update(); //
         composer.render();
     }
